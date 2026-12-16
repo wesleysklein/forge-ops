@@ -2,6 +2,7 @@
 - name: Check FORGE health on the selected targets
   hosts: forge_app
   become: false
+  any_errors_fatal: true
 
   tasks:
     - name: Query the health endpoint
