@@ -1,0 +1,14 @@
+# FORGE Rundeck job definition — import with scripts/rundeck-import.sh
+- name: FORGE — Check application health (forge-app1)
+  group: FORGE Operations
+  description: Check the FORGE health endpoint on forge-app1.
+  executionEnabled: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+      - script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec /opt/forge-ops/scripts/run-job.sh health forge-app1
+        description: Run the FORGE playbook

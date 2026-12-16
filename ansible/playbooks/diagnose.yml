@@ -1,0 +1,9 @@
+---
+- name: Collect FORGE diagnostics
+  hosts: forge_app
+  become: true
+
+  tasks:
+    - name: Collect diagnostics
+      ansible.builtin.include_role:
+        name: forge_diag

@@ -1,0 +1,6 @@
+---
+- name: Restart forge-app service
+  ansible.builtin.systemd:
+    name: forge-app
+    state: restarted
+    daemon_reload: true

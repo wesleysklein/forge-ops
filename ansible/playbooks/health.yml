@@ -1,0 +1,32 @@
+---
+- name: Check FORGE health on the selected targets
+  hosts: forge_app
+  become: false
+
+  tasks:
+    - name: Query the health endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ forge_app_port }}/healthz"
+        return_content: true
+      register: forge_health
+      failed_when: false
+      check_mode: false
+
+    - name: Normalize the health status for messages
+      ansible.builtin.set_fact:
+        forge_health_status: >-
+          {{ forge_health.status if (forge_health.status | default(0) | int) > 0 else 'no response' }}
+
+    - name: Report the observed health
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: HTTP {{ forge_health_status }},
+          body={{ forge_health.content | default('') | truncate(300) }}
+
+    - name: Fail when a target is unhealthy or unreachable
+      ansible.builtin.fail:
+        msg: >-
+          Health check failed on {{ inventory_hostname }}
+          (HTTP {{ forge_health_status }}).
+          Run the diagnose playbook for service and log details.
+      when: forge_health.status | default(0) != 200

@@ -1,0 +1,14 @@
+# FORGE Rundeck job definition — import with scripts/rundeck-import.sh
+- name: FORGE — Collect diagnostic logs (forge-app2)
+  group: FORGE Operations
+  description: Collect service, log, and resource diagnostics from forge-app2.
+  executionEnabled: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+      - script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec /opt/forge-ops/scripts/run-job.sh diagnose forge-app2
+        description: Run the FORGE playbook

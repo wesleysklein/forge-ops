@@ -1,0 +1,16 @@
+---
+- name: Require an explicit rollback target
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Check that a target release was supplied
+      ansible.builtin.assert:
+        that:
+          - forge_version is defined
+          - forge_version | length > 0
+        fail_msg: >-
+          Specify the release to restore, for example:
+          ansible-playbook ansible/playbooks/rollback.yml -e forge_version=1.1.0
+
+- name: Deploy the selected previous release
+  ansible.builtin.import_playbook: deploy.yml

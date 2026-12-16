@@ -1,0 +1,5 @@
+{
+  "version": "1.1.0",
+  "fault": null,
+  "notes": "Stable initial release. Healthy /healthz, JSON request logs, automated tests."
+}

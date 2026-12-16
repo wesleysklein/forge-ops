@@ -1,0 +1,30 @@
+---
+- name: Restart the FORGE service and verify health
+  hosts: forge_app
+  become: true
+
+  tasks:
+    - name: Restart the application service
+      ansible.builtin.systemd:
+        name: forge-app
+        state: restarted
+
+    - name: Wait for the health endpoint after restart
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ forge_app_port }}/healthz"
+        status_code: 200
+        return_content: true
+      register: forge_health
+      retries: 12
+      delay: 2
+      until: forge_health.status == 200
+      changed_when: false
+      failed_when: false
+
+    - name: Fail when the restarted service is still unhealthy
+      ansible.builtin.fail:
+        msg: >-
+          Restart on {{ inventory_hostname }} left /healthz unhealthy
+          (HTTP {{ forge_health.status | default('none') }}).
+          Inspect the service with the diagnose playbook.
+      when: forge_health.status | default(0) != 200

@@ -1,0 +1,3 @@
+---
+- name: Deploy the initial FORGE release (1.1.0)
+  ansible.builtin.import_playbook: deploy.yml

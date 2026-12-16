@@ -1,0 +1,24 @@
+[Unit]
+Description=FORGE lab application ({{ forge_version }})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ forge_user }}
+Group={{ forge_group }}
+WorkingDirectory={{ forge_root }}/current
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=FORGE_VERSION={{ forge_version }}
+Environment=FORGE_FAULT={{ forge_fault }}
+Environment=FORGE_PORT={{ forge_app_port }}
+ExecStart={{ forge_venv_dir }}/bin/python -m forge_app
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

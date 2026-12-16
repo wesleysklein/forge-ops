@@ -1,0 +1,14 @@
+# FORGE Rundeck job definition — import with scripts/rundeck-import.sh
+- name: FORGE — Deploy 1.1.0 to forge-app1
+  group: FORGE Operations
+  description: Deploy release 1.1.0 to forge-app1 and verify health.
+  executionEnabled: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+      - script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec /opt/forge-ops/scripts/run-job.sh deploy forge-app1 1.1.0
+        description: Run the FORGE playbook

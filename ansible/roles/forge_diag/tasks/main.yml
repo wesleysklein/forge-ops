@@ -1,0 +1,9 @@
+---
+- name: Collect FORGE diagnostics
+  ansible.builtin.script: files/diagnose.sh
+  register: forge_diagnostics
+  changed_when: false
+
+- name: Show the diagnostic bundle
+  ansible.builtin.debug:
+    var: forge_diagnostics.stdout_lines

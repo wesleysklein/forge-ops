@@ -1,0 +1,14 @@
+# FORGE Rundeck job definition — import with scripts/rundeck-import.sh
+- name: FORGE — Restart service (forge-app2)
+  group: FORGE Operations
+  description: Restart the FORGE service on forge-app2 and verify health.
+  executionEnabled: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+      - script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec /opt/forge-ops/scripts/run-job.sh restart forge-app2
+        description: Run the FORGE playbook

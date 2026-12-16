@@ -1,0 +1,135 @@
+---
+- name: Compute release and virtual-environment paths
+  ansible.builtin.set_fact:
+    forge_release_dir: "{{ forge_root }}/releases/{{ forge_version }}"
+    forge_venv_dir: "{{ forge_root }}/venvs/{{ forge_version }}"
+
+- name: Ensure the release directory exists
+  ansible.builtin.file:
+    path: "{{ forge_release_dir }}"
+    state: directory
+    owner: root
+    group: "{{ forge_group }}"
+    mode: "0750"
+
+- name: Deploy the release payload
+  ansible.builtin.copy:
+    src: "{{ forge_repo_root }}/releases/{{ forge_version }}/"
+    dest: "{{ forge_release_dir }}/"
+    owner: root
+    group: "{{ forge_group }}"
+    mode: "u=rwX,g=rX,o="
+
+- name: Ensure release files are owned by root and readable by the service group
+  ansible.builtin.file:
+    path: "{{ forge_release_dir }}"
+    state: directory
+    owner: root
+    group: "{{ forge_group }}"
+    recurse: true
+
+- name: Restrict release permissions to root and the service group
+  ansible.builtin.file:
+    path: "{{ forge_release_dir }}"
+    state: directory
+    owner: root
+    group: "{{ forge_group }}"
+    mode: "u=rwX,g=rX,o="
+    recurse: true
+
+- name: Record the previously active release
+  ansible.builtin.shell:
+    cmd: |
+      if [ -L "{{ forge_root }}/current" ]; then
+        readlink -f "{{ forge_root }}/current"
+      else
+        printf '\n'
+      fi
+  register: forge_previous_release
+  changed_when: false
+
+- name: Point the previous release symlink at the release being replaced
+  ansible.builtin.file:
+    src: "{{ forge_previous_release.stdout }}"
+    dest: "{{ forge_root }}/previous"
+    state: link
+    force: true
+  when:
+    - forge_previous_release.stdout | length > 0
+    - forge_previous_release.stdout != forge_release_dir
+
+- name: Create the release virtual environment
+  ansible.builtin.command:
+    cmd: python3 -m venv "{{ forge_venv_dir }}"
+    creates: "{{ forge_venv_dir }}/bin/python"
+
+- name: Install runtime dependencies
+  ansible.builtin.pip:
+    requirements: "{{ forge_release_dir }}/requirements.txt"
+    virtualenv: "{{ forge_venv_dir }}"
+    state: present
+  notify: Restart forge-app service
+
+- name: Set virtual-environment permissions for the service group
+  ansible.builtin.file:
+    path: "{{ forge_venv_dir }}"
+    state: directory
+    owner: root
+    group: "{{ forge_group }}"
+    recurse: true
+    mode: "u=rwX,g=rX,o="
+
+- name: Point the current release at the deployed version
+  ansible.builtin.file:
+    src: "{{ forge_release_dir }}"
+    dest: "{{ forge_root }}/current"
+    state: link
+    force: true
+  notify: Restart forge-app service
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: forge-app.service.j2
+    dest: "/etc/systemd/system/{{ forge_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart forge-app service
+
+- name: Enable and start the application service
+  ansible.builtin.systemd:
+    name: "{{ forge_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply pending restarts before the health gate
+  ansible.builtin.meta: flush_handlers
+
+- name: Check the application health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ forge_app_port }}/healthz"
+    status_code: 200
+    return_content: true
+  register: forge_health
+  retries: 12
+  delay: 2
+  until: forge_health.status == 200
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Normalize the health status for messages
+  ansible.builtin.set_fact:
+    forge_health_status: >-
+      {{ forge_health.status if (forge_health.status | default(0) | int) > 0 else 'no response' }}
+
+- name: Fail with a clear message when the release is unhealthy
+  ansible.builtin.fail:
+    msg: >-
+      Release {{ forge_version }} failed the health gate on {{ inventory_hostname }}.
+      /healthz returned {{ forge_health_status }}:
+      {{ forge_health.content | default('') | truncate(400) }}
+      Roll back with:
+      ansible-playbook ansible/playbooks/rollback.yml -e forge_version=<previous-release>
+  when: forge_health.status | default(0) != 200

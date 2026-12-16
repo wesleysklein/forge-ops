@@ -1,0 +1,5 @@
+{
+  "version": "2.0.0",
+  "fault": "health",
+  "notes": "Faulty lab release: FORGE_FAULT=health makes /healthz return 503 until rolled back to 1.1.0."
+}

@@ -1,0 +1,51 @@
+---
+- name: Deploy a FORGE release and verify health
+  hosts: forge_app
+  become: true
+
+  vars:
+    forge_repo_root: "{{ playbook_dir }}/../.."
+    forge_version: "1.1.0"
+    forge_service_name: forge-app
+
+  pre_tasks:
+    - name: Load and validate the release manifest
+      block:
+        - name: Read the release manifest
+          ansible.builtin.set_fact:
+            forge_release: >-
+              {{ lookup('file', forge_repo_root + '/releases/' + forge_version + '/release.json') | from_json }}
+
+        - name: Check that the manifest matches the requested release
+          ansible.builtin.assert:
+            that:
+              - forge_release.version == forge_version
+            fail_msg: >-
+              release.json for {{ forge_version }} declares version
+              {{ forge_release.version }}, which does not match the requested
+              release identifier.
+
+      rescue:
+        - name: Fail with a clear message for a missing or invalid release
+          ansible.builtin.fail:
+            msg: >-
+              Cannot read a valid release manifest for {{ forge_version }} at
+              {{ forge_repo_root }}/releases/{{ forge_version }}/release.json.
+              Check the release identifier and that the repository is readable
+              on the control node.
+
+    - name: Set the fault configuration from the release manifest
+      ansible.builtin.set_fact:
+        forge_fault: "{{ forge_release.fault | default('') }}"
+
+  roles:
+    - forge_common
+    - forge_app
+
+  post_tasks:
+    - name: Show the deployed release
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: FORGE {{ forge_version }}
+          (fault: {{ forge_fault | default('') or 'none' }}),
+          /healthz HTTP 200.

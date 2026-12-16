@@ -1,0 +1,14 @@
+# FORGE Rundeck job definition — import with scripts/rundeck-import.sh
+- name: FORGE — Roll back to 2.0.0 on forge-app2
+  group: FORGE Operations
+  description: Roll forge-app2 back to release 2.0.0 and verify health.
+  executionEnabled: true
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+      - script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec /opt/forge-ops/scripts/run-job.sh rollback forge-app2 2.0.0
+        description: Run the FORGE playbook
