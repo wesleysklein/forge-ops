@@ -1,0 +1,5 @@
+RDpropertyfilelogin {
+    org.rundeck.jaas.PropertyFileLoginModule required
+    debug="false"
+    file="/etc/rundeck/realm.properties";
+};

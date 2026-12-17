@@ -19,6 +19,7 @@
     owner: root
     group: "{{ forge_group }}"
     mode: "u=rwX,g=rX,o="
+  notify: Restart forge-app service
 
 - name: Ensure release files are owned by root and readable by the service group
   ansible.builtin.file:
@@ -27,6 +28,7 @@
     owner: root
     group: "{{ forge_group }}"
     recurse: true
+    follow: false
 
 - name: Restrict release permissions to root and the service group
   ansible.builtin.file:
@@ -36,6 +38,7 @@
     group: "{{ forge_group }}"
     mode: "u=rwX,g=rX,o="
     recurse: true
+    follow: false
 
 - name: Record the previously active release
   ansible.builtin.shell:
@@ -77,6 +80,8 @@
     owner: root
     group: "{{ forge_group }}"
     recurse: true
+    # venv/bin/python can point outside the venv to the system interpreter.
+    follow: false
     mode: "u=rwX,g=rX,o="
 
 - name: Point the current release at the deployed version
@@ -106,30 +111,29 @@
 - name: Apply pending restarts before the health gate
   ansible.builtin.meta: flush_handlers
 
-- name: Check the application health endpoint
-  ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ forge_app_port }}/healthz"
-    status_code: 200
-    return_content: true
-  register: forge_health
-  retries: 12
-  delay: 2
-  until: forge_health.status == 200
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Normalize the health status for messages
-  ansible.builtin.set_fact:
-    forge_health_status: >-
-      {{ forge_health.status if (forge_health.status | default(0) | int) > 0 else 'no response' }}
-
-- name: Fail with a clear message when the release is unhealthy
-  ansible.builtin.fail:
-    msg: >-
-      Release {{ forge_version }} failed the health gate on {{ inventory_hostname }}.
-      /healthz returned {{ forge_health_status }}:
-      {{ forge_health.content | default('') | truncate(400) }}
-      Roll back with:
-      ansible-playbook ansible/playbooks/rollback.yml -e forge_version=<previous-release>
-  when: forge_health.status | default(0) != 200
+- name: Verify the active release after deployment
+  when: not ansible_check_mode
+  block:
+    - name: Wait for a healthy response from the requested version
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ forge_app_port }}/healthz"
+        status_code: 200
+        return_content: true
+        timeout: 5
+      register: forge_health
+      retries: 12
+      delay: 2
+      until:
+        - forge_health.status | default(0) == 200
+        - (forge_health.json | default({})).get('version', '') == forge_version
+      changed_when: false
+  rescue:
+    - name: Report the failed gate and explicit recovery action
+      ansible.builtin.fail:
+        msg: >-
+          Release {{ forge_version }} failed the health/version gate on {{ inventory_hostname }}.
+          HTTP {{ forge_health.status | default('no response') }};
+          body={{ forge_health.content | default('') | truncate(400) }}.
+          The failed release may still be active. Restore a known-good release with:
+          ansible-playbook ansible/playbooks/rollback.yml -e forge_version=1.1.0
+          -l localhost,{{ inventory_hostname }}

@@ -1,0 +1,34 @@
+description: Operators may see the FORGE project only.
+context:
+  application: rundeck
+for:
+  project:
+    - equals:
+        name: forge-ops
+      allow: [read]
+      deny: [configure, delete, admin, import, export]
+by:
+  group: forge-operators
+---
+description: Operators may run approved FORGE jobs and read their results.
+context:
+  project: forge-ops
+for:
+  job:
+    - equals:
+        group: FORGE Operations
+      allow: [read, view, view_history, run]
+    - deny: [create, update, delete]
+  resource:
+    - equals:
+        kind: event
+      allow: [read]
+    - equals:
+        kind: node
+      allow: [read]
+  node:
+    - allow: [read, run]
+  adhoc:
+    - deny: [run]
+by:
+  group: forge-operators

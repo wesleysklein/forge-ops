@@ -14,3 +14,5 @@
 
 - name: Deploy the selected previous release
   ansible.builtin.import_playbook: deploy.yml
+  vars:
+    forge_rollback: true

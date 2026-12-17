@@ -1,27 +1,19 @@
-# Résumé description
+# Portfolio description
 
-## FORGE — Automated Linux Operations Lab (portfolio project)
+Use this wording for the code and documentation currently supplied:
 
-Built a reproducible Linux operations lab that demonstrates a complete release,
-deployment, verification, failure, recovery, and rollback loop using Ansible,
-Rundeck, Python, Bash, and Git. Created a FastAPI service with structured JSON
-logs, health/version endpoints, and a deliberately faulty release for recovery
-drills. Reusable Ansible roles configure a dedicated service user and directories,
-deploy versioned releases into a virtualenv, manage a systemd unit, gate deploys
-on `/healthz`, collect diagnostics, restart failed services, and roll back to a
-previous known-good release. Proved idempotence (second run `changed=0`), safe
-failure on the faulty release (health gate exits non-zero with a rollback hint),
-successful rollback, and Rundeck jobs that invoke the same playbooks with
-preserved execution logs. Implemented a deny-by-default Rundeck ACL policy for
-operator vs. administrator access and documented security choices, limitations,
-and cleanup. Tests: 10 passing pytest cases plus end-to-end lab checks.
+> Developed FORGE, a Linux operations lab using Python, Ansible, Bash, and Rundeck.
+> Implemented versioned deployment, health/version validation, diagnostics, service
+> restart, and explicit rollback workflows. Added constrained operator job
+> definitions, an access policy, regression tests, CI configuration, and deployment
+> and recovery runbooks.
 
-## Skills evidenced
-- Automation: Ansible (roles, inventories, templates, handlers, idempotence,
-  health gates, error messages), Bash, Python.
-- Operations: systemd, service health checks, log/diagnostic collection,
-  release/rollback procedures, runbooks.
-- UI/automation integration: Rundeck job definitions, execution logs, ACL-based
-  operator/admin separation.
-- Engineering rigor: tests, idempotence checks, reproducible lab, documentation,
-  explicit verified-vs-blocked reporting.
+After personally completing and recording the live validation matrix, add:
+
+> Demonstrated two-server deployment and idempotence, recovery from a stopped
+> service and faulty release, and successful operator job execution with denied
+> administrative access.
+
+Do not present the second paragraph as completed before verifying it. Record real
+metrics only. Be ready to explain implementation choices and your use of coding
+assistance, and to diagnose the system without relying on generated descriptions.

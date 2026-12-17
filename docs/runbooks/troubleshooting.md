@@ -1,54 +1,63 @@
 # Troubleshooting
 
-## Fast checks
-```bash
-limactl list
-ansible-playbook ansible/playbooks/health.yml
-ssh -i ~/.ssh/forge_ops_lab wesleyswann@192.168.105.4 'systemctl status forge-app --no-pager'
-curl -s http://forge-app2:8000/healthz
-```
+## No inventory / no matching host
+Create `ansible/inventories/local/` using [setup](../setup.md). The checked-in
+inventory deliberately uses example addresses. The wrapper fails if the selected
+host is not an actual member of `forge_app`; a successful inventory command alone
+is insufficient evidence of host membership.
 
-## Health 503 with `fault:health`
-This is the deliberate faulty release 2.0.0. Roll back to 1.1.0
-(`recovery.md`). If 1.1.0 also returns 503, check the service logs and the release
-symlink.
+## SSH permission denied
+Check the control VM's `/var/lib/rundeck/.ssh/forge_ops_lab` is mode 0600, owned by
+`rundeck`, and its public key is installed for `forge-deploy` on both app VMs.
+Test SSH as `rundeck`, not as your personal administrator account. Verify
+`sudo -n true` works for the lab deployment account.
 
-## Permission denied (publickey)
-- Confirm the key path in `ansible/inventories/lab/group_vars/all.yml`
-  (`ansible_ssh_private_key_file`).
-- On the control VM, the key must be readable by the user running Ansible
-  (`~/.ssh/forge_ops_lab`, mode 600). For Rundeck, the key must be under
-  `/var/lib/rundeck/.ssh/` and readable by the `rundeck` user.
-- If a VM was rebuilt, its host key may have changed: remove the stale entry from
-  `known_hosts` (or use `ANSIBLE_HOST_KEY_CHECKING=False` in a lab only) and
-  confirm the new host key with the VM console.
-- `forge-app2` was initially unreachable after a rebuild; re-installing the key
-  and clearing the stale known-hosts entry resolved it.
+## Host key changed
+Compare the new key against the trusted VM console. After verifying a deliberate
+VM rebuild, replace only that host's known_hosts entry. Keep host-key checking
+on; a stale key must not be worked around by disabling verification.
 
-## Missing role `forge_common`
-The playbook runs from `/opt/forge-ops`; set `ANSIBLE_ROLES_PATH` to
-`/opt/forge-ops/ansible/roles` (the wrapper does this) or run with the repo's
-`ansible.cfg`. Running from the wrong cwd can hide `roles_path`.
+## Missing role / playbook / Python tool
+The source must be in `/opt/forge-ops` on the control VM. Rundeck runs as its own
+service user. Confirm it can read the repository and execute
+`/usr/local/bin/ansible-playbook`. The wrapper sets absolute roles/config paths.
+The Python application uses its own per-release virtual environment.
 
-## Rundeck job fails immediately with `$1: unbound variable` or bad substitution
-This Rundeck 6.4 environment does not substitute `${option.*}` into inline script
-steps and did not pass arguments from the `arguments` field in testing. The repo
-therefore ships per-target/per-release jobs with the values baked into the
-script. Operators select the job; validation still happens in `run-job.sh` and
-the Ansible health gate.
+## Health 503 or wrong version
+Use `run-job.sh diagnose forge-app1` as the `rundeck` account. A 503 from 2.0.0 is
+the intentional fault. Restore 1.1.0 using the rollback job. For a version mismatch,
+inspect the unit, current symlink, and process logs; a stale process must not pass
+the deployment gate.
 
-## Rundeck 503 / restarts / OOM
-The control VM is 2 GB. Rundeck's JVM plus Ansible runs can exhaust it; the
-kernel killed the JVM and Rundeck restarted. Reduce the Rundeck heap
-(`-Xmx512m`), avoid concurrent heavy jobs, or give the control VM more memory.
-Jobs and project definitions persist in Rundeck's database; executions may need
-re-running after a restart.
+## Service cannot read release files
+At the app VM console, inspect `namei -l /opt/forge/current/forge_app/app.py` and
+`systemctl cat forge-app`. The service user `forge` needs group read/execute on
+its release and virtual environment, but must not be able to replace them.
+Re-run the healthy deployment to restore intended ownership and modes. Do not
+solve this by running the application as root or making directories world-writable.
 
-## Job import says skipped/failed
-Check the YAML is a list of job maps, each with a unique `name`, and that the
-import target project exists. `scripts/rundeck-import.sh` reports per-file counts.
+## Rundeck login rejected
+Inspect `journalctl -u rundeckd` and `/var/log/rundeck/service.log` locally. Verify
+JAAS module, realm file location, file permissions, BCRYPT compatibility, and
+`rundeck.security.requiredRole`. Restart after changing the realm. The 6.x JAAS
+class differs from older Jetty examples. Never paste credentials into an issue.
 
-## Ansible unreachable host
-Use `hosts-unreachable.yml` (192.0.2.1, short timeout) to observe the failure
-path without affecting the lab. Expect a non-zero exit and unreachable-host
-output.
+## API import rejected
+The client requires an API token, JSON responses, and exactly one successful
+import per file. Check project existence, token identity/roles, and expiration.
+Use the loopback tunnel or HTTPS. HTML login pages and 401 responses are failures,
+not zero-job successes. A failed import can leave a partial set; re-import updates
+matching job definitions after the cause is fixed.
+
+## Rundeck OOM / restarts
+Inspect kernel logs for OOM kills. Increase the control VM's memory or reduce its
+JVM heap using the package's documented runtime options; avoid simultaneous heavy
+jobs. The old 2 GiB configuration ran into memory pressure. The setup example now
+allocates 3 GiB, but actual requirements depend on concurrency and JVM settings.
+
+## Authorization check fails
+Confirm the operator is a different user with `forge-operators`, without `admin`.
+A 401 proves authentication failed, not that the ACL is correct. The automated
+check requires a successful operator health job before testing 403 denials.
+Inspect all system/project policies for competing grants. Browser authentication
+and the full permission matrix must be checked separately.

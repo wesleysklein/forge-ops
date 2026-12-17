@@ -1,0 +1,20 @@
+name: Validate FORGE
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install test tools
+        run: python -m pip install -r requirements-dev.txt -r requirements-automation.txt
+      - name: Application and automation tests
+        run: python -m pytest tests -q
+      - name: Parse YAML and check Ansible playbooks
+        run: bash scripts/check.sh

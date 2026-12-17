@@ -1,65 +1,44 @@
 # Deployment runbook
 
-## Scope
-Deploy a named release to one or both lab app VMs with the same Ansible path
-used by Rundeck. The deploy playbook gates on `/healthz` and refuses to leave a
-bad release as `current`.
-
 ## Prerequisites
-- `limactl` VMs `forge-control`, `forge-app1`, `forge-app2` running.
-- On `forge-control`: Ansible Core, Python 3, the lab SSH key available to the
-  Ansible user, and `/opt/forge-ops` containing the repo.
-- The target is in `ansible/inventories/lab/hosts.yml`.
+Complete [setup](../setup.md). Run from `/opt/forge-ops` on `forge-control`.
+The local inventory, verified host keys, and deployment key must be available
+to the `rundeck` account. The healthy release is `1.1.0`.
 
-## Deploy a release
 ```bash
-limactl shell forge-control -- bash -lc '
-  cd /opt/forge-ops
-  ansible-playbook ansible/playbooks/deploy.yml -e forge_version=1.1.0
-'
-```
-Target one host (useful for demos):
-```bash
-ansible-playbook ansible/playbooks/deploy.yml -e forge_version=1.1.0 -l forge-app2
+sudo -u rundeck ./scripts/run-job.sh deploy forge-app1 1.1.0
+sudo -u rundeck ./scripts/run-job.sh deploy forge-app2 1.1.0
 ```
 
-## What happens
-1. `forge_common`: creates `forge` user/group, `/opt/forge/{releases,venvs,shared}`,
-   and required directories.
-2. `forge_app`: copies `releases/<version>` to `/opt/forge/releases/<version>`,
-   creates a venv, installs requirements, updates `/opt/forge/current`, renders
-   and starts `forge-app.service`, then polls `/healthz`.
-3. If the health check fails, the playbook exits non-zero with the 503 body and a
-   rollback hint. The failed release may remain `current`; roll back explicitly.
+The roles configure users and packages, copy the selected release, prepare its
+virtual environment, update the active symlink, and start/restart systemd as
+needed. The gate requires HTTP 200 **and the requested version**. Updating a
+release payload also notifies the restart handler.
 
-## Verify
+Repeat both commands. With unchanged source/dependencies and a fresh package
+cache, the second run should report `changed=0`. If not, inspect the changed
+task instead of editing or suppressing its result. An expired apt cache may
+legitimately refresh on a later run.
+
+## Failure and rollback
+
 ```bash
-ansible-playbook ansible/playbooks/health.yml
-curl -s http://forge-app1:8000/healthz
-curl -s http://forge-app2:8000/healthz
+sudo -u rundeck ./scripts/run-job.sh deploy forge-app1 2.0.0
+# Expected nonzero exit. The faulty release may remain active.
+sudo -u rundeck ./scripts/run-job.sh diagnose forge-app1
+sudo -u rundeck ./scripts/run-job.sh rollback forge-app1 1.1.0
+sudo -u rundeck ./scripts/run-job.sh health forge-app1
 ```
-Expected: HTTP 200 and the deployed version. For the faulty release, expect 503
-with `fault:health`.
 
-## Idempotence
-Run the same deploy twice. The second run must report `changed=0` (excluding
-read-only tasks). If it reports changes, compare the role tasks and templates for
-timestamps, random content, or unconditional service restarts.
+Rollback is an explicit redeployment of a selected healthy release; it is not
+automatic or transactional. Previous directories are retained. The `previous`
+symlink records the last active release, **not** an independently verified
+known-good release. No automatic retention pruning is implemented.
 
-## Rollback from a deploy
-```bash
-ansible-playbook ansible/playbooks/rollback.yml -e forge_version=1.1.0
-```
-`rollback.yml` requires a release and reuses `deploy.yml`; it also asserts the
-previous release record. See `recovery.md`.
+Release IDs must use numeric `x.y.z` form and match `release.json`. Rollback
+rejects deliberately faulty manifests. The direct playbooks validate these too;
+Rundeck always goes through the wrapper's additional target/inventory checks.
 
-## Rundeck
-The job `FORGE — Deploy <version> to <target>` runs the same playbook through
-`scripts/run-job.sh`. Import jobs with `scripts/rundeck-import.sh` and credentials
-from the environment. A failed Rundeck execution preserves the Ansible output in
-the Rundeck log.
-
-## Troubleshooting
-See `troubleshooting.md`. Common issues: stale SSH host key, key not readable by
-the Ansible/Rundeck user, missing roles path (`ANSIBLE_ROLES_PATH`), and the
-control VM running out of memory (Rundeck + Ansible on 2 GB).
+Check mode is not an end-to-end deployment simulation: on fresh hosts it may
+fail when dependencies or directories do not exist. The live health gate is
+skipped in check mode. Validate real deployment and idempotence on disposable VMs.

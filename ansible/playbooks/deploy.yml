@@ -9,6 +9,13 @@
     forge_service_name: forge-app
 
   pre_tasks:
+    - name: Reject unsafe release identifiers before reading paths
+      ansible.builtin.assert:
+        that:
+          - forge_version is string
+          - forge_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+        fail_msg: "Use a release identifier such as 1.1.0. Paths and extra arguments are not accepted."
+
     - name: Load and validate the release manifest
       block:
         - name: Read the release manifest
@@ -36,7 +43,13 @@
 
     - name: Set the fault configuration from the release manifest
       ansible.builtin.set_fact:
-        forge_fault: "{{ forge_release.fault | default('') }}"
+        forge_fault: "{{ forge_release.fault | default('', true) }}"
+
+    - name: Refuse a deliberately faulty rollback target
+      ansible.builtin.assert:
+        that:
+          - not (forge_rollback | default(false) | bool) or not forge_fault
+        fail_msg: "Rollback targets must have no deliberate fault. Use 1.1.0 in this lab."
 
   roles:
     - forge_common

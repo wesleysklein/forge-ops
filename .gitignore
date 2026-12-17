@@ -8,3 +8,14 @@ venv/
 *.log
 .DS_Store
 .env
+.env.*
+!.env.example
+ansible/inventories/local/
+.local/
+*.pem
+*.key
+*.token
+realm.properties
+known_hosts
+id_ed25519*
+id_rsa*

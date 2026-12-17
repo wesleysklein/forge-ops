@@ -1,5 +1,5 @@
-ansible_user: wesleyswann
-ansible_ssh_private_key_file: ~/.ssh/forge_ops_lab
+ansible_user: forge-deploy
+ansible_ssh_private_key_file: /var/lib/rundeck/.ssh/forge_ops_lab
 ansible_become: true
 ansible_python_interpreter: /usr/bin/python3
 
@@ -7,4 +7,3 @@ forge_app_port: 8000
 forge_root: /opt/forge
 forge_user: forge
 forge_group: forge
-forge_keep_releases: 3

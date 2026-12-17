@@ -1,35 +1,18 @@
-# CLAUDE.md — agent context for FORGE
+# FORGE agent context
 
-Project: FORGE — Automated Linux Operations Lab (repo `forge-ops`).
-See `README.md` for the full overview and `docs/` for runbooks, the demo script,
-security notes, cleanup, and the résumé description.
+FORGE is an automated Linux operations portfolio lab. Read README.md and
+`docs/validation.md` before making claims about readiness or completed checks.
 
-## Layout
-- `releases/<version>/`: app payloads; `2.0.0` is deliberately faulty (health 503).
-- `ansible/`: inventories, playbooks (deploy/rollback/health/restart/diagnose/site),
-  roles (`forge_common`, `forge_app`, `forge_diag`).
-- `rundeck/jobs/`: 14 importable job definitions (per target/release).
-- `scripts/run-job.sh`: single validation + Ansible entry point used by jobs.
-- `scripts/rundeck-import.sh`: imports job YAMLs with env credentials.
-- `tests/`: pytest app/log/fault/metadata tests.
+- Healthy release: 1.1.0. Deliberately faulty release: 2.0.0.
+- Shared operations path: `scripts/run-job.sh` → Ansible playbooks/roles.
+- Twelve Rundeck jobs: fixed targets/actions; rollback only to a healthy manifest.
+- Inventory template: `ansible/inventories/lab/`; real inventory: ignored `local/`.
+- Tests: `python3 -m unittest discover -s tests/unit -v` without dependencies;
+  `python -m pytest tests -q` and `bash scripts/check.sh` with the documented tools.
+- Setup and permissions: `docs/setup.md`, `docs/rundeck.md`.
 
-## Key commands
-```bash
-ansible-playbook ansible/playbooks/deploy.yml -e forge_version=1.1.0
-ansible-playbook ansible/playbooks/deploy.yml -e forge_version=2.0.0   # expected: fail health gate
-ansible-playbook ansible/playbooks/rollback.yml -e forge_version=1.1.0
-ansible-playbook ansible/playbooks/health.yml
-/tmp/forge-test-venv/bin/python -m pytest tests -q
-```
-
-## Boundaries
-- Lab-only faults; never point these playbooks at production without review.
-- No secrets in Git: SSH keys, Rundeck passwords, and the operator password live
-  outside the repo. Use environment variables for Rundeck credentials.
-- Rundeck 6.4 in this lab does not substitute `${option.*}` in inline scripts;
-  jobs are generated per target/release. Document rather than hide this.
-- The control VM is 2 GB; Rundeck + Ansible can OOM. Reduce the Rundeck heap or
-  add memory before running heavy concurrent jobs.
-
-## Agent context
-`CODEX.md` is the Codex entry point and points back to this file. Keep both in sync.
+Faults are lab-only. Never run against production or unrelated hosts. Keep secrets
+out of Git. Keep SSH host verification on. A failed deployment may remain active;
+rollback is explicit. The previous symlink is not a verified-good release registry.
+Do not claim live authentication, authorization, idempotence, or fresh setup was
+verified just because regression tests pass. Update validation status honestly.

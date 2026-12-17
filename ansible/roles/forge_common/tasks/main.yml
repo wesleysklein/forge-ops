@@ -37,15 +37,15 @@
     - path: "{{ forge_root }}"
       owner: root
       group: "{{ forge_group }}"
-      mode: "2775"
+      mode: "0750"
     - path: "{{ forge_root }}/releases"
       owner: root
       group: "{{ forge_group }}"
-      mode: "2775"
+      mode: "0750"
     - path: "{{ forge_root }}/venvs"
       owner: root
       group: "{{ forge_group }}"
-      mode: "2775"
+      mode: "0750"
     - path: "/etc/forge"
       owner: root
       group: "{{ forge_group }}"

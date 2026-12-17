@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Print a read-only FORGE diagnostic bundle to stdout.
 set -uo pipefail
+umask 077
+HEALTH_FILE=$(mktemp)
+trap 'rm -f "$HEALTH_FILE"' EXIT
 
 echo "===== FORGE diagnostics ====="
 date -u +"timestamp_utc=%Y-%m-%dT%H:%M:%SZ"
@@ -23,9 +26,9 @@ systemctl status forge-app --no-pager -l || true
 
 echo
 echo "----- health -----"
-HEALTH_CODE=$(curl -s -o /tmp/forge-health.json -w '%{http_code}' --max-time 5 http://127.0.0.1:8000/healthz 2>/dev/null || true)
+HEALTH_CODE=$(curl -s -o "$HEALTH_FILE" -w '%{http_code}' --max-time 5 http://127.0.0.1:8000/healthz 2>/dev/null || true)
 echo "health_http=${HEALTH_CODE:-000}"
-cat /tmp/forge-health.json 2>/dev/null || true
+cat "$HEALTH_FILE" 2>/dev/null || true
 echo
 
 echo

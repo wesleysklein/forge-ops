@@ -1,0 +1,4 @@
+# Examples only; replace each placeholder with a locally generated BCRYPT hash.
+# Rundeck 6.x: use the Password Utility with BCRYPT; never commit actual hashes.
+admin: BCRYPT:REPLACE_WITH_ADMIN_HASH,user,admin
+operator: BCRYPT:REPLACE_WITH_OPERATOR_HASH,user,forge-operators

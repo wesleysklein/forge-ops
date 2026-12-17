@@ -1,80 +1,28 @@
-# Architecture
+# Architecture and design decisions
 
-## Logical view
+The control VM runs Rundeck and Ansible. Two application VMs run a FastAPI service
+under systemd. Application source is stored in numbered release directories,
+with a separate virtual environment per release and a `current` symlink.
 
-```mermaid
-flowchart TB
-  subgraph host["macOS host (8 GB RAM)"]
-    lima["Lima / vz (arm64)"]
-  end
+Rundeck's twelve fixed jobs invoke `scripts/run-job.sh`, which validates action,
+argument count, target membership, release syntax/manifest, and rollback eligibility
+before invoking the shared playbooks. There is no separate UI-specific deployment
+implementation. Fixed jobs keep the small lab's allowed operations visible.
 
-  subgraph control["forge-control (2 vCPU / 2 GiB)"]
-    rd["Rundeck 6.4<br/>API + UI"]
-    an["Ansible Core<br/>roles: forge_common, forge_app, forge_diag"]
-    repo["/opt/forge-ops<br/>same Git checkout"]
-  end
+Deployments make desired state changes and then check HTTP health and the running
+version. Failed releases are not silently declared successful; operators use a
+separate rollback action. A rollback redeploys a chosen healthy release and runs
+the same gate. It does not preserve uptime during the transition.
 
-  subgraph apps["Application VMs (1 vCPU / 1.5 GiB each)"]
-    a1["forge-app1<br/>forge_app.service<br/>/opt/forge/current -> releases/1.1.0|2.0.0"]
-    a2["forge-app2<br/>forge_app.service<br/>/opt/forge/current -> releases/1.1.0|2.0.0"]
-  end
+The Python app is intentionally small so the project concentrates on operations.
+The two release copies make the healthy and faulty artifacts easy to inspect.
+Runtime dependencies use pinned direct versions; OS packages and transitive Python
+dependencies still depend on repositories at installation time. This is procedural
+reproducibility, not a hermetic build or a fully locked supply chain.
 
-  lima --> control
-  lima --> a1
-  lima --> a2
+Rundeck controls an administrative deployment key, while the application account
+cannot write deployment directories. Operator permissions constrain the UI/API,
+not root access on the control VM. See [security](security.md) for the boundaries.
 
-  operator["Operator"] -->|UI / API| rd
-  rd -->|SSH key + Ansible| an
-  an -->|copy release, venv, systemd, health gate| a1
-  an -->|copy release, venv, systemd, health gate| a2
-  repo -.->|payloads/playbooks| an
-  a1 -->|/healthz, /version, /| operator
-  a2 -->|/healthz, /version, /| operator
-```
-
-## Request and change flow
-
-1. **Artifact**: a release directory contains the app package, `release.json`,
-   `VERSION`, and requirements. `2.0.0` sets `fault: health` and the app reads
-   `FORGE_FAULT=health` to return 503 on `/healthz` while still serving `/` with
-   a DEGRADED banner.
-2. **Deploy**: `ansible/playbooks/deploy.yml` → `forge_common` (user, directories,
-   packages) → `forge_app` (copy payload, venv/pip, symlink `current`, systemd
-   unit, health gate with retries). On failure the playbook exits non-zero and
-   prints the rollback command.
-3. **Verify**: `health.yml` probes `/healthz` on every target and fails if any
-   target is unhealthy or unreachable.
-4. **Recover**: `rollback.yml` requires a release, redeploys it through the same
-   `forge_app` role, and re-runs the health gate.
-5. **Diagnose/restart**: `diagnose.yml` collects release, service, log, and disk
-   data read-only; `restart.yml` restarts the unit and checks health.
-6. **Rundeck**: jobs call `scripts/run-job.sh`, which validates the target and
-   release, sets `ANSIBLE_CONFIG`/`ANSIBLE_ROLES_PATH`, and execs the same
-   playbook. Rundeck preserves the execution log and marks failures accurately.
-
-## Design decisions
-
-- **Lima over Docker/VMware**: native arm64 VMs, reproducible YAML/CLI setup,
-  cheap teardown; the host is 8 GB, so the lab is sized to 5 GB of guests.
-- **One automation path**: Rundeck calls the same Ansible playbooks, so the UI
-  cannot drift from CI/operator runs.
-- **Health gate in the deploy role**: a bad release cannot be switched in as
-  "current" without a healthy `/healthz`; the faulty release is deliberate and documented.
-- **Idempotence**: absolute paths, no timestamps in managed content, and the
-  symlink/service tasks report no changes when the environment is already correct.
-- **Separate config from code**: releases contain application code; inventory,
-  group vars, and roles contain configuration.
-
-## Verify the architecture locally
-
-```bash
-limactl shell forge-control -- bash -lc '
-  cd /opt/forge-ops
-  ansible-playbook ansible/playbooks/health.yml
-  curl -s http://forge-app1:8000/healthz
-  curl -s http://forge-app2:8000/healthz
-'
-```
-
-(Append `-e ansible_host=...` if your inventory names differ; the lab inventory
-uses the Lima private network addresses.)
+Future work should follow observed needs: an actual fresh-install recording,
+Windows automation, or a separate OpenShift deployment lab. None is claimed here.
